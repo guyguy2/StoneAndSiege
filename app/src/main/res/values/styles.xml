@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="StoneSiegeTheme.Base" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/stone_bg</item>
+        <item name="android:colorBackground">@color/stone_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="StoneSiegeTheme" parent="StoneSiegeTheme.Base" />
+
+    <!-- Android 12+ system splash theme (Jetpack core-splashscreen). -->
+    <style name="StoneSiegeTheme.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/stone_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/StoneSiegeTheme</item>
+    </style>
+</resources>
