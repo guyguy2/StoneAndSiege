@@ -1,0 +1,21 @@
+Design your own stone fortress, balance three medieval factions at court, and defend half-built walls against raiding armies and battering rams. Inspired by classic 1991 castle-building strategy games and rebuilt from the ground up in crisp 16-bit pixel art for phones and tablets.
+
+Every castle begins as an open highland site with winding rivers, stone quarries, and approach roads. Pause to paint your blueprint, watch tiny masons raise timber scaffolding into solid battlements, answer envoys from the Nobles, Church, and Peasants, and command your garrison when the raid horn sounds.
+
+KEY FEATURES
+- Modular Castle Blueprinting: Paint Curtain Walls, Watchtowers, Gatehouses, and defensive Moats on a 14x10 3/4 oblique grid with cardinal auto-tiling and live perimeter enclosure checks.
+- Live Construction & Quarry Economy: Watch masons raise each piece across four build stages (Blueprint, Timber, Half Stone, Finished), tap any section to prioritize it, and mine finite regional stone outcrops while balancing a 3-step Tax Dial.
+- Royal Court Dilemmas: Weigh 24 handcrafted audiences from Nobles, Church, and Peasants. High standing grants faster building, blessed arrows, or a free Banner Knight; neglecting a faction triggers tax strikes, weakened morale, or heavier raids.
+- Active Siege Defense: Station Archers on Towers and Guards at Gates, reinforce stone walls, equip Boiling Oil cauldrons, call Focus Volleys on battering rams, and rush Emergency Patches during the climactic Final Siege.
+- Four Welsh Marches Scenarios: Claim River Bend, Twin Fords, Crag Pass, and Highland Keep, each with distinct river chokepoints, cliffs, and Building Charters.
+- Classic Fantasy Mode Toggle: Turn on Fantasy Mode to face agile Goblin rushers, massive wall-smashing Siege Ogres, and alchemical court dilemmas from the Hedge Wizard.
+
+CONTROLS & ACCESSIBILITY
+- Touch-first tap-and-drag wall painting with Pause-to-Build, 1x, and 2x simulation speeds.
+- Large touch targets, clear 3-tier icons, haptic feedback toggle, and system Reduced Motion support.
+- Auto-pauses cleanly on backgrounding and saves campaign progress locally on your device.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, and zero internet permission required. Everything stays privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/StoneAndSiege

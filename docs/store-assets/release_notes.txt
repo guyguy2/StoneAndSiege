@@ -1,0 +1,6 @@
+Initial 1.0.0 release of Stone & Siege:
+- 4 handcrafted Welsh Marches scenarios (River Bend, Twin Fords, Crag Pass, Highland Keep)
+- 3/4 oblique 16-bit castle blueprinting with live mason construction, upgrades, and flooded moats
+- 24 Royal Court dilemmas balancing Nobles, Church, and Peasants
+- Active siege defense with Boiling Oil, Focus Volley, Emergency Patch, and toggleable Fantasy Mode (Ogres & Goblins)
+- 100% offline and ad-free with zero internet permission
