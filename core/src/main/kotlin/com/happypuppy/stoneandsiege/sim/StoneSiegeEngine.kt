@@ -211,9 +211,9 @@ class StoneSiegeEngine {
 
     fun toggleFastSpeed() {
         speed = when (speed) {
-            SimSpeed.PAUSED -> SimSpeed.NORMAL
             SimSpeed.NORMAL -> SimSpeed.FAST
-            SimSpeed.FAST -> SimSpeed.NORMAL
+            SimSpeed.FAST -> SimSpeed.PAUSED
+            SimSpeed.PAUSED -> SimSpeed.NORMAL
         }
         emitAudio(SimAudioEvent.UI_CLICK)
     }

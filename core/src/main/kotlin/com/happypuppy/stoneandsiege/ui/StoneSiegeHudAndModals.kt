@@ -270,12 +270,17 @@ class StoneSiegeHudAndModals(
         GameUiPrimitives.drawButton(shapes, hudHelpRect, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawHelpIcon(shapes, hudHelpRect.x + 24f, hudHelpRect.y + 24f, GameUiPalette.TEXT_PRIMARY)
 
-        val speedFill = if (engine.speed == SimSpeed.FAST) Color.valueOf("0E7490") else GameUiPalette.SURFACE_ELEVATED
-        GameUiPrimitives.drawButton(shapes, hudSpeedRect, speedFill)
-        if (engine.speed == SimSpeed.FAST) {
-            GameUiPrimitives.drawFastForwardIcon(shapes, hudSpeedRect.x + 24f, hudSpeedRect.y + 24f, GameUiPalette.TEXT_PRIMARY)
-        } else {
-            GameUiPrimitives.drawPlayTriangle(shapes, hudSpeedRect.x + 24f, hudSpeedRect.y + 24f, 14f, GameUiPalette.TEXT_PRIMARY)
+        val speedFill = when (engine.speed) {
+            SimSpeed.FAST -> Color.valueOf("0E7490")
+            SimSpeed.PAUSED -> Color.valueOf("92400E")
+            SimSpeed.NORMAL -> GameUiPalette.SURFACE_ELEVATED
+        }
+        val speedBorder = if (engine.speed == SimSpeed.PAUSED) GameUiPalette.ACCENT_GOLD else GameUiPalette.BORDER_SUBTLE
+        GameUiPrimitives.drawButton(shapes, hudSpeedRect, speedFill, speedBorder)
+        when (engine.speed) {
+            SimSpeed.FAST -> GameUiPrimitives.drawFastForwardIcon(shapes, hudSpeedRect.x + 24f, hudSpeedRect.y + 24f, GameUiPalette.TEXT_PRIMARY)
+            SimSpeed.PAUSED -> GameUiPrimitives.drawPauseIcon(shapes, hudSpeedRect.x + 24f, hudSpeedRect.y + 24f, GameUiPalette.ACCENT_GOLD)
+            SimSpeed.NORMAL -> GameUiPrimitives.drawPlayTriangle(shapes, hudSpeedRect.x + 24f, hudSpeedRect.y + 24f, 14f, GameUiPalette.TEXT_PRIMARY)
         }
 
         GameUiPrimitives.drawButton(shapes, hudSettingsRect, GameUiPalette.SURFACE_ELEVATED)
@@ -297,6 +302,29 @@ class StoneSiegeHudAndModals(
             val fill = if (active) Color.valueOf("1E3A5F") else GameUiPalette.SURFACE_ELEVATED
             val border = if (active) GameUiPalette.ACCENT_GOLD else GameUiPalette.BORDER_SUBTLE
             GameUiPrimitives.drawButton(shapes, railRects[i], fill, border, radius = 9f)
+        }
+
+        // Vector icons for Moat (idx 3), Clear (idx 4), and Tax (idx 8) on bottom rail
+        run {
+            val rm = railRects[3]
+            shapes.color = Color.valueOf("216A94")
+            shapes.rect(rm.x + 8f, rm.y + 15f, 18f, 20f)
+            shapes.color = Color.valueOf("73C7ED")
+            shapes.rect(rm.x + 11f, rm.y + 26f, 10f, 2.5f)
+            shapes.rect(rm.x + 13f, rm.y + 20f, 9f, 2.5f)
+
+            val rc = railRects[4]
+            GameUiPrimitives.drawCloseIcon(shapes, rc.x + 17f, rc.y + 26f, GameUiPalette.ACCENT_DANGER)
+
+            val rt = railRects[8]
+            GameUiPrimitives.drawCoinIcon(shapes, rt.x + 17f, rt.y + 26f, GameUiPalette.ACCENT_GOLD)
+        }
+
+        // Live Charter Checklist Card (top-right above context stack when Final Siege CTA not active)
+        if (beginSiegeRect.w <= 0f) {
+            GameUiPrimitives.drawRoundedRectFilled(shapes, panelX - 6f, 402f, panelW + 6f, 70f, 10f, GameUiPalette.SURFACE_HUD)
+            shapes.color = GameUiPalette.BORDER_SUBTLE
+            shapes.rect(panelX - 6f, 402f, panelW + 6f, 1.5f)
         }
 
         // Right-side Siege Command Buttons
@@ -340,16 +368,21 @@ class StoneSiegeHudAndModals(
             GameUiPrimitives.drawButton(shapes, beginSiegeRect, GameUiPalette.ACCENT_GOLD, Color.valueOf("FEF08A"), radius = 12f)
         }
 
-        // Top floating alert banner (raid warning or status message)
+        // Top floating alert banner (raid warning, build-pause indicator, or status message)
         val bannerText = when {
             engine.raidWarningTimer > 0f -> "RAID FROM ${engine.raidWarningEdge?.name} IN ${ceil(engine.raidWarningTimer).toInt()}s!"
+            engine.speed == SimSpeed.PAUSED -> "BUILD PAUSED - PAINT BLUEPRINTS (TAP SPEED TO RESUME)"
             engine.bannerMessageTimer > 0f -> engine.bannerBannerMessage
             else -> ""
         }
         if (bannerText.isNotEmpty()) {
-            val pillW = 460f
+            val pillW = 480f
             val pillX = worldLeft + (worldW - pillW) * 0.5f - 40f
-            val pillBg = if (engine.raidWarningTimer > 0f) Color(0.55f, 0.11f, 0.18f, 0.92f) else Color(0.07f, 0.10f, 0.19f, 0.90f)
+            val pillBg = when {
+                engine.raidWarningTimer > 0f -> Color(0.55f, 0.11f, 0.18f, 0.92f)
+                engine.speed == SimSpeed.PAUSED -> Color(0.52f, 0.28f, 0.04f, 0.92f)
+                else -> Color(0.07f, 0.10f, 0.19f, 0.90f)
+            }
             GameUiPrimitives.drawRoundedRectFilled(shapes, pillX, worldBottom + worldH - 96f, pillW, 30f, 10f, pillBg)
         }
         shapes.end()
@@ -372,7 +405,7 @@ class StoneSiegeHudAndModals(
             maxWidth = 144f,
         )
 
-        // Bottom rail icons + concise labels
+        // Bottom rail mini 16-bit sprites + concise Tier 2 labels
         val railLabels = arrayOf(
             "WALL" to "8s 6g",
             "TOWER" to "18s 16g",
@@ -387,9 +420,39 @@ class StoneSiegeHudAndModals(
         for (i in railRects.indices) {
             val r = railRects[i]
             val (top, sub) = railLabels[i]
+            when (i) {
+                0 -> {
+                    val tw = sprites.structWallStone.width
+                    val sw = (tw * 0.52f).toInt().coerceAtLeast(1)
+                    batch.draw(sprites.structWallStone, r.x + 6f, r.y + 13f, 22f, 22f, (tw - sw) / 2, 0, sw, sprites.structWallStone.height, false, false)
+                }
+                1 -> batch.draw(sprites.structTower, r.x + 10f, r.y + 9f, 14f, 32f)
+                2 -> batch.draw(sprites.structGatehouse, r.x + 5f, r.y + 14f, 24f, 20f)
+                5 -> batch.draw(sprites.unitArcher, r.x + 7f, r.y + 11f, 20f, 28f)
+                6 -> batch.draw(sprites.unitGuard, r.x + 6f, r.y + 11f, 23f, 27f)
+                7 -> batch.draw(sprites.unitMason, r.x + 7f, r.y + 11f, 20f, 27f)
+            }
             val subColor = if (i == 8) GameUiPalette.ACCENT_GOLD else GameUiPalette.TEXT_SECONDARY
-            GameUiPrimitives.drawCenteredText(batch, font, layout, top, r.x + r.w * 0.5f, r.y + 35f, 0.25f, GameUiPalette.TEXT_PRIMARY, maxWidth = r.w - 8f)
-            GameUiPrimitives.drawCenteredText(batch, font, layout, sub, r.x + r.w * 0.5f, r.y + 15f, 0.21f, subColor, maxWidth = r.w - 8f)
+            val textCx = r.x + 57f
+            GameUiPrimitives.drawCenteredText(batch, font, layout, top, textCx, r.y + 35f, 0.22f, GameUiPalette.TEXT_PRIMARY, maxWidth = 54f)
+            GameUiPrimitives.drawCenteredText(batch, font, layout, sub, textCx, r.y + 15f, 0.19f, subColor, maxWidth = 54f)
+        }
+
+        // Live Charter Checklist Card text
+        if (beginSiegeRect.w <= 0f) {
+            val req = engine.scenario.charter
+            val st = engine.charterStatus
+            GameUiPrimitives.drawCenteredText(batch, font, layout, "CHARTER GOALS", panelX + panelW * 0.5f - 3f, 460f, 0.20f, GameUiPalette.ACCENT_GOLD)
+            val line1 = "W:${st.builtWalls}/${req.minWalls}  T:${st.builtTowers}/${req.minTowers}"
+            val line2 = if (req.minMoats > 0) {
+                "G:${st.builtGates}/${req.minGates}  M:${st.builtMoats}/${req.minMoats}"
+            } else {
+                "G:${st.builtGates}/${req.minGates}  ${if (st.enclosed) "RING: OK" else "RING: OPEN"}"
+            }
+            val line3 = if (req.minMoats > 0) (if (st.enclosed) "RING: CLOSED" else "RING: OPEN") else "KEEP: ${engine.keepHp.toInt()} HP"
+            GameUiPrimitives.drawCenteredText(batch, font, layout, line1, panelX + panelW * 0.5f - 3f, 442f, 0.20f, GameUiPalette.TEXT_PRIMARY, maxWidth = panelW - 4f)
+            GameUiPrimitives.drawCenteredText(batch, font, layout, line2, panelX + panelW * 0.5f - 3f, 425f, 0.19f, if (st.enclosed) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.TEXT_SECONDARY, maxWidth = panelW - 4f)
+            GameUiPrimitives.drawCenteredText(batch, font, layout, line3, panelX + panelW * 0.5f - 3f, 410f, 0.18f, if (st.enclosed) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.ACCENT_PRIMARY, maxWidth = panelW - 4f)
         }
 
         // Right-side Siege Command labels
@@ -437,8 +500,8 @@ class StoneSiegeHudAndModals(
         }
 
         if (bannerText.isNotEmpty()) {
-            val pillX = worldLeft + (worldW - 460f) * 0.5f - 40f
-            GameUiPrimitives.drawCenteredText(batch, font, layout, bannerText, pillX + 230f, worldBottom + worldH - 81f, 0.27f, GameUiPalette.TEXT_PRIMARY, maxWidth = 440f)
+            val pillX = worldLeft + (worldW - 480f) * 0.5f - 40f
+            GameUiPrimitives.drawCenteredText(batch, font, layout, bannerText, pillX + 240f, worldBottom + worldH - 81f, 0.25f, GameUiPalette.TEXT_PRIMARY, maxWidth = 460f)
         }
         batch.end()
 

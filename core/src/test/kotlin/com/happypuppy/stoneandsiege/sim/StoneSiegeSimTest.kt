@@ -212,4 +212,27 @@ class StoneSiegeSimTest {
         assertEquals(0, fallback.unlockedScenarioIndex)
         assertTrue(fallback.completedScenarioIds.isEmpty())
     }
+
+    @Test
+    fun speedCycleSupportsPauseToBuildWithoutAdvancingSimClock() {
+        val engine = StoneSiegeEngine()
+        engine.startScenario(0, fantasy = false)
+        assertEquals(SimSpeed.NORMAL, engine.speed)
+
+        engine.toggleFastSpeed()
+        assertEquals(SimSpeed.FAST, engine.speed)
+
+        engine.toggleFastSpeed()
+        assertEquals(SimSpeed.PAUSED, engine.speed)
+        val tBefore = engine.elapsedTime
+        repeat(30) { engine.step(CastleConfig.FIXED_DT) }
+        assertEquals(tBefore, engine.elapsedTime, 0.0001f)
+
+        // Blueprints can still be painted while paused in build mode
+        engine.selectedTool = BuildTool.WALL
+        assertTrue(engine.applyToolAt(6, 4))
+
+        engine.toggleFastSpeed()
+        assertEquals(SimSpeed.NORMAL, engine.speed)
+    }
 }

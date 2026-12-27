@@ -9,13 +9,10 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.happypuppy.stoneandsiege.sim.BuildStage
 import com.happypuppy.stoneandsiege.sim.CastleConfig
 import com.happypuppy.stoneandsiege.sim.CharterEnclosureSystem
-import com.happypuppy.stoneandsiege.sim.DefenderEntity
 import com.happypuppy.stoneandsiege.sim.DefenderRole
-import com.happypuppy.stoneandsiege.sim.EnemyEntity
 import com.happypuppy.stoneandsiege.sim.EnemyType
 import com.happypuppy.stoneandsiege.sim.FxKind
 import com.happypuppy.stoneandsiege.sim.GridCell
-import com.happypuppy.stoneandsiege.sim.MasonEntity
 import com.happypuppy.stoneandsiege.sim.SpawnEdge
 import com.happypuppy.stoneandsiege.sim.StoneSiegeEngine
 import com.happypuppy.stoneandsiege.sim.StructureType
@@ -26,29 +23,17 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * 3/4 oblique 16-bit world renderer with strict back-to-front Y-sorting and zero per-frame allocations.
+ * 3/4 oblique 16-bit world renderer with pixel-dithered terrain tiles, prop sprites,
+ * strict back-to-front Y-sorting, and zero per-frame allocations.
  */
 class CastleWorldRenderer(
     private val sprites: CastleSprites,
 ) {
-    private val grassA = Color.valueOf("3C6E3B")
-    private val grassB = Color.valueOf("457A42")
-    private val grassBorder = Color.valueOf("2E582E")
-    private val roadColor = Color.valueOf("8D7352")
-    private val roadEdge = Color.valueOf("6F583D")
-    private val riverDeep = Color.valueOf("1F5E8C")
-    private val riverFoam = Color.valueOf("6BC4EC")
-    private val cliffBase = Color.valueOf("4B5563")
-    private val cliffTop = Color.valueOf("6B7280")
-    private val quarryRock = Color.valueOf("64748B")
-    private val quarryLight = Color.valueOf("94A3B8")
-    private val forestDark = Color.valueOf("1D4626")
-    private val forestMid = Color.valueOf("2D6637")
-    private val moatDry = Color.valueOf("4B3A29")
-    private val moatWet = Color.valueOf("216A94")
+    private val grassBorder = Color.valueOf("294D28")
     private val blueprintFill = Color(0.13f, 0.83f, 0.93f, 0.28f)
     private val blueprintPriority = Color(0.96f, 0.62f, 0.04f, 0.42f)
-    private val selectionTint = Color(0.98f, 0.80f, 0.08f, 0.50f)
+    private val selectionTint = Color(0.98f, 0.80f, 0.08f, 0.65f)
+    private val enclosedGlow = Color(0.20f, 0.83f, 0.60f, 0.30f)
     private val shadowOval = Color(0.03f, 0.05f, 0.08f, 0.38f)
     private val stoneBridgeColor = Color.valueOf("7F8C9B")
     private val stoneBridgeTop = Color.valueOf("AAB6C4")
@@ -72,30 +57,72 @@ class CastleWorldRenderer(
     ) {
         animClock += dt
 
-        // 1. Ground & terrain pass (ShapeRenderer with GL_BLEND)
-        GameUiPrimitives.enableAlphaBlend()
-        shapes.begin(ShapeRenderer.ShapeType.Filled)
-
-        // Scenic highland apron outside grid
-        shapes.color = grassBorder
-        shapes.rect(worldLeft, worldBottom, worldW, worldH)
-
-        // Subtle grid outer frame
         val gx = CastleConfig.GRID_ORIGIN_X
         val gy = CastleConfig.GRID_ORIGIN_Y
         val gw = CastleConfig.GRID_COLS * CastleConfig.TILE_W
         val gh = CastleConfig.GRID_ROWS * CastleConfig.TILE_H
-        shapes.color = Color(0.08f, 0.14f, 0.10f, 0.85f)
+
+        // 1. Scenic apron + subtle outer frame
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        shapes.color = grassBorder
+        shapes.rect(worldLeft, worldBottom, worldW, worldH)
+        shapes.color = Color(0.08f, 0.14f, 0.10f, 0.88f)
         shapes.rect(gx - 6f, gy - 6f, gw + 12f, gh + 12f)
+        shapes.end()
+
+        // 2. Crisp 16-bit pixel-dithered ground tilemap pass (SpriteBatch)
+        val riverFrame = if (reducedMotion) 0 else ((animClock * 1.8f).toInt() and 1)
+        batch.begin()
+        for (r in CastleConfig.GRID_ROWS - 1 downTo 0) {
+            for (c in 0 until CastleConfig.GRID_COLS) {
+                val cell = engine.cells[c][r]
+                val x = gx + c * CastleConfig.TILE_W
+                val y = gy + r * CastleConfig.TILE_H
+                val tileTex = when {
+                    cell.structure == StructureType.MOAT && cell.stage != BuildStage.BLUEPRINT ->
+                        if (cell.floodedMoat) sprites.tileMoatWet else sprites.tileMoatDry
+                    cell.terrain == TerrainType.RIVER ->
+                        if (riverFrame == 0) sprites.tileRiver0 else sprites.tileRiver1
+                    cell.terrain == TerrainType.ROAD -> sprites.tileRoad
+                    else -> if ((c + r) % 2 == 0) sprites.tileGrassA else sprites.tileGrassB
+                }
+                batch.draw(tileTex, x, y, CastleConfig.TILE_W, CastleConfig.TILE_H)
+            }
+        }
+        batch.end()
+
+        // 3. Ground overlays: blueprint chalk, enclosure highlight, selection, raid arrows, wall joins, unit shadows
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+
+        if (engine.charterStatus.enclosed) {
+            val kx = gx + engine.scenario.keepCol * CastleConfig.TILE_W - 6f
+            val ky = gy + engine.scenario.keepRow * CastleConfig.TILE_H - 6f
+            shapes.color = enclosedGlow
+            shapes.rect(kx, ky, CastleConfig.TILE_W * 2f + 12f, CastleConfig.TILE_H * 2f + 12f)
+        }
 
         for (r in CastleConfig.GRID_ROWS - 1 downTo 0) {
             for (c in 0 until CastleConfig.GRID_COLS) {
                 val cell = engine.cells[c][r]
-                drawGroundTile(shapes, cell, c, r, reducedMotion)
+                val x = gx + c * CastleConfig.TILE_W
+                val y = gy + r * CastleConfig.TILE_H
+                if (cell.structure != StructureType.NONE && cell.structure != StructureType.KEEP && cell.stage == BuildStage.BLUEPRINT) {
+                    shapes.color = if (cell.prioritized) blueprintPriority else blueprintFill
+                    shapes.rect(x + 3f, y + 3f, CastleConfig.TILE_W - 6f, CastleConfig.TILE_H - 6f)
+                    shapes.color = if (cell.prioritized) GameUiPalette.ACCENT_GOLD else GameUiPalette.ACCENT_PRIMARY
+                    shapes.rect(x + 3f, y + 3f, CastleConfig.TILE_W - 6f, 2.5f)
+                    shapes.rect(x + 3f, y + CastleConfig.TILE_H - 5.5f, CastleConfig.TILE_W - 6f, 2.5f)
+                    shapes.rect(x + 3f, y + 3f, 2.5f, CastleConfig.TILE_H - 6f)
+                    shapes.rect(x + CastleConfig.TILE_W - 5.5f, y + 3f, 2.5f, CastleConfig.TILE_H - 6f)
+                }
+                if (cell.structure == StructureType.WALL && cell.stage != BuildStage.BLUEPRINT) {
+                    drawWallConnectors(shapes, cell, c, r)
+                }
             }
         }
 
-        // Selection highlight & Raid approach indicators
         if (engine.isInBounds(engine.selectedCol, engine.selectedRow)) {
             val sx = gx + engine.selectedCol * CastleConfig.TILE_W
             val sy = gy + engine.selectedRow * CastleConfig.TILE_H
@@ -111,16 +138,6 @@ class CastleWorldRenderer(
             drawRaidWarningArrows(shapes, warnEdge, reducedMotion)
         }
 
-        // Draw subtle wall connector spans & unit shadows before sprite pass
-        for (r in CastleConfig.GRID_ROWS - 1 downTo 0) {
-            for (c in 0 until CastleConfig.GRID_COLS) {
-                val cell = engine.cells[c][r]
-                if (cell.structure == StructureType.WALL && cell.stage != BuildStage.BLUEPRINT) {
-                    drawWallConnectors(shapes, cell, c, r)
-                }
-            }
-        }
-
         shapes.color = shadowOval
         for (m in engine.masons) shapes.ellipse(m.x - 10f, m.y - 4f, 20f, 8f)
         for (d in engine.defenders) shapes.ellipse(d.x - 11f, d.y - 4f, 22f, 9f)
@@ -128,31 +145,28 @@ class CastleWorldRenderer(
             val rad = if (e.type == EnemyType.RAM || e.type == EnemyType.OGRE) 18f else 11f
             shapes.ellipse(e.x - rad, e.y - 5f, rad * 2f, 10f)
         }
-
         shapes.end()
 
-        // 2. Back-to-front Y-sorted 3/4 oblique structure + unit pass (SpriteBatch)
+        // 4. Back-to-front Y-sorted 3/4 oblique terrain props, structures, and units pass
         batch.begin()
         for (r in CastleConfig.GRID_ROWS - 1 downTo 0) {
             val rowBottomY = gy + r * CastleConfig.TILE_H
             val rowTopY = rowBottomY + CastleConfig.TILE_H
 
-            // Draw structures on row r
             for (c in 0 until CastleConfig.GRID_COLS) {
                 val cell = engine.cells[c][r]
+                drawTerrainPropSprite(batch, cell, c, r)
                 drawStructureSprite(batch, engine, cell, c, r)
             }
 
-            // Draw units whose foot Y falls in this row band (or outside grid on top/bottom edges)
             drawUnitsInBand(batch, engine, rowBottomY, rowTopY, r == CastleConfig.GRID_ROWS - 1, r == 0, reducedMotion)
         }
         batch.end()
 
-        // 3. Vector FX, projectiles, HP bars, oil cauldrons & focus-target rings
+        // 5. Vector FX, projectiles, HP bars, oil cauldrons & focus-target rings
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
 
-        // Structure HP bars & Boiling Oil ready badges
         for (r in 0 until CastleConfig.GRID_ROWS) {
             for (c in 0 until CastleConfig.GRID_COLS) {
                 val cell = engine.cells[c][r]
@@ -161,7 +175,6 @@ class CastleWorldRenderer(
 
                 if (cell.structure != StructureType.NONE && cell.structure != StructureType.KEEP && cell.structure != StructureType.MOAT) {
                     if (!cell.isComplete && cell.buildProgress > 0.001f) {
-                        // Build progress bar
                         val bw = 34f
                         shapes.color = Color(0.05f, 0.08f, 0.14f, 0.85f)
                         shapes.rect(cx - bw * 0.5f, cy - 15f, bw, 5f)
@@ -219,13 +232,13 @@ class CastleWorldRenderer(
             }
         }
 
-        // Projectiles (flying arrows)
+        // Projectiles
         for (p in engine.projectiles) {
             shapes.color = Color.valueOf("FDE68A")
             shapes.rectLine(p.x - 5f, p.y - 2f, p.x + 5f, p.y + 2f, 2.5f)
         }
 
-        // Particle FX (dust, oil splash, sparks)
+        // Particle FX
         for (fx in engine.fxList) {
             val alpha = (fx.life / fx.maxLife).coerceIn(0f, 1f)
             when (fx.kind) {
@@ -248,8 +261,21 @@ class CastleWorldRenderer(
         }
         shapes.end()
 
-        // Floating combat & economy text popups
+        // Quarry stone labels + floating text popups
         batch.begin()
+        for (r in 0 until CastleConfig.GRID_ROWS) {
+            for (c in 0 until CastleConfig.GRID_COLS) {
+                val cell = engine.cells[c][r]
+                if (cell.terrain == TerrainType.QUARRY && cell.quarryStoneRemaining > 0) {
+                    GameUiPrimitives.drawCenteredText(
+                        batch, font, layout, "${cell.quarryStoneRemaining}s",
+                        engine.tileCenterX(c.toFloat()), engine.tileCenterY(r.toFloat()) - 11f,
+                        scale = 0.19f, color = GameUiPalette.TEXT_PRIMARY, shadow = true,
+                    )
+                }
+            }
+        }
+
         for (fx in engine.fxList) {
             if (fx.text.isEmpty()) continue
             val alpha = (fx.life / fx.maxLife).coerceIn(0f, 1f)
@@ -274,79 +300,20 @@ class CastleWorldRenderer(
         batch.end()
     }
 
-    private fun drawGroundTile(shapes: ShapeRenderer, cell: GridCell, c: Int, r: Int, reducedMotion: Boolean) {
+    private fun drawTerrainPropSprite(batch: SpriteBatch, cell: GridCell, c: Int, r: Int) {
         val x = CastleConfig.GRID_ORIGIN_X + c * CastleConfig.TILE_W
         val y = CastleConfig.GRID_ORIGIN_Y + r * CastleConfig.TILE_H
-        val w = CastleConfig.TILE_W
-        val h = CastleConfig.TILE_H
-
-        // Base grass
-        shapes.color = if ((c + r) % 2 == 0) grassA else grassB
-        shapes.rect(x, y, w, h)
-
         when (cell.terrain) {
-            TerrainType.ROAD -> {
-                shapes.color = roadEdge
-                shapes.rect(x, y + 3f, w, h - 6f)
-                shapes.color = roadColor
-                shapes.rect(x, y + 6f, w, h - 12f)
-            }
-            TerrainType.RIVER -> {
-                shapes.color = riverDeep
-                shapes.rect(x, y, w, h)
-                val wave = if (reducedMotion) 0f else sin(animClock * 3.0f + c + r).toFloat() * 4f
-                shapes.color = riverFoam
-                shapes.rect(x + 8f + wave, y + h * 0.62f, 16f, 2.5f)
-                shapes.rect(x + 22f - wave, y + h * 0.28f, 14f, 2.5f)
-            }
-            TerrainType.CLIFF -> {
-                shapes.color = cliffBase
-                shapes.rect(x + 2f, y + 2f, w - 4f, h - 4f)
-                shapes.color = cliffTop
-                shapes.rect(x + 5f, y + 10f, w - 10f, h - 14f)
-            }
+            TerrainType.FOREST -> batch.draw(sprites.propTrees, x + 2f, y + 1f, 44f, 44f)
+            TerrainType.CLIFF -> batch.draw(sprites.propCliff, x + 1f, y + 1f, 46f, 46f)
             TerrainType.QUARRY -> {
-                shapes.color = quarryRock
-                shapes.rect(x + 4f, y + 4f, w - 8f, h - 8f)
-                if (cell.quarryStoneRemaining > 0) {
-                    shapes.color = quarryLight
-                    shapes.rect(x + 8f, y + 14f, 14f, 10f)
-                    shapes.rect(x + 24f, y + 10f, 14f, 12f)
-                    shapes.rect(x + 16f, y + 6f, 12f, 8f)
+                if (cell.quarryStoneRemaining <= 0) {
+                    batch.setColor(0.55f, 0.55f, 0.58f, 0.72f)
                 }
+                batch.draw(sprites.propQuarry, x + 2f, y + 2f, 44f, 38f)
+                batch.setColor(1f, 1f, 1f, 1f)
             }
-            TerrainType.FOREST -> {
-                shapes.color = forestDark
-                shapes.circle(x + w * 0.35f, y + h * 0.55f, 13f, 10)
-                shapes.circle(x + w * 0.68f, y + h * 0.45f, 12f, 10)
-                shapes.color = forestMid
-                shapes.circle(x + w * 0.48f, y + h * 0.65f, 11f, 10)
-            }
-            TerrainType.GRASS -> Unit
-        }
-
-        // Moat trench rendering
-        if (cell.structure == StructureType.MOAT) {
-            if (cell.stage == BuildStage.BLUEPRINT) {
-                shapes.color = blueprintFill
-                shapes.rect(x + 4f, y + 4f, w - 8f, h - 8f)
-            } else {
-                shapes.color = if (cell.floodedMoat) moatWet else moatDry
-                shapes.rect(x + 2f, y + 2f, w - 4f, h - 4f)
-                if (cell.floodedMoat) {
-                    shapes.color = riverFoam
-                    shapes.rect(x + 10f, y + h * 0.5f, 16f, 2f)
-                }
-            }
-        } else if (cell.structure != StructureType.NONE && cell.structure != StructureType.KEEP && cell.stage == BuildStage.BLUEPRINT) {
-            // Chalk blueprint outline
-            shapes.color = if (cell.prioritized) blueprintPriority else blueprintFill
-            shapes.rect(x + 3f, y + 3f, w - 6f, h - 6f)
-            shapes.color = if (cell.prioritized) GameUiPalette.ACCENT_GOLD else GameUiPalette.ACCENT_PRIMARY
-            shapes.rect(x + 3f, y + 3f, w - 6f, 2.5f)
-            shapes.rect(x + 3f, y + h - 5.5f, w - 6f, 2.5f)
-            shapes.rect(x + 3f, y + 3f, 2.5f, h - 6f)
-            shapes.rect(x + w - 5.5f, y + 3f, 2.5f, h - 6f)
+            else -> Unit
         }
     }
 
@@ -379,7 +346,6 @@ class CastleWorldRenderer(
         if (cell.structure == StructureType.NONE || cell.structure == StructureType.MOAT) return
         if (cell.stage == BuildStage.BLUEPRINT) return
 
-        // Inner Keep is 2x2: draw once anchored at bottom-left keep cell (keepCol, keepRow)
         if (cell.structure == StructureType.KEEP) {
             if (c == engine.scenario.keepCol && r == engine.scenario.keepRow) {
                 val kx = CastleConfig.GRID_ORIGIN_X + c * CastleConfig.TILE_W - 8f
@@ -423,7 +389,6 @@ class CastleWorldRenderer(
         }
 
         if (cell.structure == StructureType.WALL || cell.stage == BuildStage.TIMBER) {
-            // Wall/palisade strips are 2.35:1 wide; draw centered crisp 50% tile slice without horizontal squashing
             val srcW = (tex.width * 0.52f).toInt().coerceAtLeast(1)
             val srcX = (tex.width - srcW) / 2
             val drawW = 50f
@@ -490,7 +455,6 @@ class CastleWorldRenderer(
             } else if (e.type == EnemyType.BOWMAN) {
                 batch.setColor(0.85f, 0.92f, 1f, 1f)
             }
-            // Enemy art natively faces LEFT; flip when moving right
             drawSpriteFlip(batch, tex, e.x, e.y + bob, w, h, flipX = e.facingRight)
             batch.setColor(1f, 1f, 1f, 1f)
         }
